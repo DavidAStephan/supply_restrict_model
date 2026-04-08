@@ -408,3 +408,48 @@ rmarkdown::render("docs/model_how_to_guide.Rmd", output_format = "html_document"
 4. Commit calibrated artifacts only when you want stable baseline references.
 5. Use schedule validation and plotting before long multi-period runs.
 
+# 13. Optional Partial Substitution (Not Default)
+
+The model defaults to strict bottlenecks. You can enable partial substitution
+as an option using `options$substitution_settings`.
+
+Configuration:
+
+- `enabled`: `TRUE/FALSE`
+- `max_sub_share`: default maximum substitutable share by industry/fuel
+- `sub_penalty`: efficiency penalty on substituted input
+- `by_industry_fuel`: optional in-memory overrides by sector and fuel
+- `overrides_file`: CSV filename to auto-load overrides from `data_path`
+
+Recommended analyst workflow:
+
+1. Edit `data/extdata/substitution_overrides.csv`
+2. Enable substitution with `overrides_file = "substitution_overrides.csv"`
+3. Run scenario without code-level table edits
+
+Example:
+
+```{r substitution-example, eval=FALSE}
+res_sub <- run_scenario(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  crude_import_restriction = 0.20,
+  gasoline_import_restriction = 0.20,
+  diesel_import_restriction = 0.20,
+  jet_import_restriction = 0.20,
+  options = list(
+    substitution_settings = list(
+      enabled = TRUE,
+      max_sub_share = 0.15,
+      sub_penalty = 0.20,
+      overrides_file = "substitution_overrides.csv"
+    )
+  )
+)
+```
+
+Relevant output columns in `industry_output_impacts`:
+
+- `constrained_output_nosub`
+- `output_saved_by_substitution`
+- `substitution_used_total`

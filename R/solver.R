@@ -238,19 +238,31 @@ compute_industry_impacts <- function(benchmark, allocation) {
   )
   industry_fuel <- merge(industry_fuel, industry_output, by = "industry_code", all.x = TRUE)
   industry_fuel$max_output_from_fuel[!is.finite(industry_fuel$max_output_from_fuel)] <- industry_fuel$gross_output[!is.finite(industry_fuel$max_output_from_fuel)]
+  industry_fuel$required_baseline_fuel <- industry_fuel$fuel_coefficient * industry_fuel$gross_output
+  industry_fuel$baseline_shortfall <- pmax(industry_fuel$required_baseline_fuel - industry_fuel$allocation, 0)
+  industry_fuel$substitution_cap <- 0
+  industry_fuel$substitution_used <- 0
+  industry_fuel$effective_allocation <- industry_fuel$allocation
+  industry_fuel$max_output_from_fuel_sub <- industry_fuel$max_output_from_fuel
+  industry_fuel$sub_max_share <- 0
+  industry_fuel$sub_penalty <- 0
 
   split_by_industry <- split(industry_fuel, industry_fuel$industry_code)
   impact_rows <- lapply(split_by_industry, function(df) {
-    binding_idx <- which.min(df$max_output_from_fuel)
-    constrained_output <- min(df$gross_output[1], df$max_output_from_fuel[binding_idx])
+    binding_idx <- which.min(df$max_output_from_fuel_sub)
+    constrained_output <- min(df$gross_output[1], df$max_output_from_fuel_sub[binding_idx])
+    constrained_output_nosub <- min(df$gross_output[1], min(df$max_output_from_fuel))
     data.frame(
       industry_code = df$industry_code[1],
       industry_name = df$industry_name[1],
       allocation_group = df$allocation_group[1],
       baseline_output = df$gross_output[1],
       constrained_output = constrained_output,
+      constrained_output_nosub = constrained_output_nosub,
       output_loss = df$gross_output[1] - constrained_output,
       output_loss_pct = safe_divide(df$gross_output[1] - constrained_output, df$gross_output[1]),
+      output_saved_by_substitution = constrained_output - constrained_output_nosub,
+      substitution_used_total = sum(df$substitution_used, na.rm = TRUE),
       binding_fuel = df$fuel_group[binding_idx],
       stringsAsFactors = FALSE
     )
@@ -258,6 +270,44 @@ compute_industry_impacts <- function(benchmark, allocation) {
 
   impacts <- do.call(rbind, impact_rows)
   impacts[order(-impacts$output_loss_pct, impacts$industry_name), , drop = FALSE]
+}
+
+#' @keywords internal
+apply_substitution_to_industry_fuel <- function(industry_fuel, options) {
+  settings <- options$substitution_settings
+  enabled <- !is.null(settings) && isTRUE(settings$enabled)
+  if (!enabled) {
+    return(industry_fuel)
+  }
+
+  default_share <- if (!is.null(settings$max_sub_share)) as.numeric(settings$max_sub_share) else 0
+  default_penalty <- if (!is.null(settings$sub_penalty)) as.numeric(settings$sub_penalty) else 0
+
+  industry_fuel$sub_max_share <- default_share
+  industry_fuel$sub_penalty <- default_penalty
+
+  overrides <- settings$by_industry_fuel
+  if (!is.null(overrides) && nrow(overrides) > 0) {
+    for (i in seq_len(nrow(overrides))) {
+      hit <- industry_fuel$industry_code == as.character(overrides$industry_code[i]) &
+        industry_fuel$fuel_group == as.character(overrides$fuel_group[i])
+      industry_fuel$sub_max_share[hit] <- as.numeric(overrides$max_sub_share[i])
+      industry_fuel$sub_penalty[hit] <- as.numeric(overrides$sub_penalty[i])
+    }
+  }
+
+  industry_fuel$substitution_cap <- industry_fuel$sub_max_share * industry_fuel$required_baseline_fuel
+  industry_fuel$substitution_used <- pmin(industry_fuel$baseline_shortfall, industry_fuel$substitution_cap)
+  industry_fuel$effective_allocation <- industry_fuel$allocation +
+    (1 - industry_fuel$sub_penalty) * industry_fuel$substitution_used
+  industry_fuel$max_output_from_fuel_sub <- ifelse(
+    industry_fuel$fuel_coefficient > 0,
+    industry_fuel$effective_allocation / industry_fuel$fuel_coefficient,
+    industry_fuel$gross_output
+  )
+  industry_fuel$max_output_from_fuel_sub[!is.finite(industry_fuel$max_output_from_fuel_sub)] <- industry_fuel$gross_output[!is.finite(industry_fuel$max_output_from_fuel_sub)]
+
+  industry_fuel
 }
 
 #' @keywords internal
@@ -296,7 +346,7 @@ solve_scenario <- function(benchmark, refinery, scenario, options, state = NULL)
   })
 
   allocation <- do.call(rbind, allocation_list)
-  industry_impacts <- compute_industry_impacts(benchmark, allocation)
+  industry_impacts <- compute_industry_impacts_with_options(benchmark, allocation, options)
   household_impacts <- compute_household_impacts(allocation)
 
   next_inventory <- stats::setNames(rep(0, nrow(fuel_supply_changes)), fuel_supply_changes$fuel_group)
@@ -319,4 +369,55 @@ solve_scenario <- function(benchmark, refinery, scenario, options, state = NULL)
     household_impacts = household_impacts,
     state = next_state
   )
+}
+
+#' @keywords internal
+compute_industry_impacts_with_options <- function(benchmark, allocation, options) {
+  industry_alloc <- allocation[allocation$claimant_type == "industry", , drop = FALSE]
+  coeffs <- benchmark$fuel_coefficients[, c("industry_code", "fuel_group", "fuel_coefficient")]
+  industry_output <- benchmark$industry_output[, c("industry_code", "industry_name", "allocation_group", "display_group", "gross_output")]
+  alloc_summary <- stats::aggregate(allocation ~ industry_code + fuel_group, industry_alloc[, c("industry_code", "fuel_group", "allocation")], sum)
+  industry_fuel <- merge(coeffs, alloc_summary, by = c("industry_code", "fuel_group"), all.x = TRUE)
+  industry_fuel$allocation[is.na(industry_fuel$allocation)] <- 0
+  industry_fuel$max_output_from_fuel <- ifelse(
+    industry_fuel$fuel_coefficient > 0,
+    industry_fuel$allocation / industry_fuel$fuel_coefficient,
+    Inf
+  )
+  industry_fuel <- merge(industry_fuel, industry_output, by = "industry_code", all.x = TRUE)
+  industry_fuel$max_output_from_fuel[!is.finite(industry_fuel$max_output_from_fuel)] <- industry_fuel$gross_output[!is.finite(industry_fuel$max_output_from_fuel)]
+  industry_fuel$required_baseline_fuel <- industry_fuel$fuel_coefficient * industry_fuel$gross_output
+  industry_fuel$baseline_shortfall <- pmax(industry_fuel$required_baseline_fuel - industry_fuel$allocation, 0)
+  industry_fuel$substitution_cap <- 0
+  industry_fuel$substitution_used <- 0
+  industry_fuel$effective_allocation <- industry_fuel$allocation
+  industry_fuel$max_output_from_fuel_sub <- industry_fuel$max_output_from_fuel
+  industry_fuel$sub_max_share <- 0
+  industry_fuel$sub_penalty <- 0
+
+  industry_fuel <- apply_substitution_to_industry_fuel(industry_fuel, options)
+
+  split_by_industry <- split(industry_fuel, industry_fuel$industry_code)
+  impact_rows <- lapply(split_by_industry, function(df) {
+    binding_idx <- which.min(df$max_output_from_fuel_sub)
+    constrained_output <- min(df$gross_output[1], df$max_output_from_fuel_sub[binding_idx])
+    constrained_output_nosub <- min(df$gross_output[1], min(df$max_output_from_fuel))
+    data.frame(
+      industry_code = df$industry_code[1],
+      industry_name = df$industry_name[1],
+      allocation_group = df$allocation_group[1],
+      baseline_output = df$gross_output[1],
+      constrained_output = constrained_output,
+      constrained_output_nosub = constrained_output_nosub,
+      output_loss = df$gross_output[1] - constrained_output,
+      output_loss_pct = safe_divide(df$gross_output[1] - constrained_output, df$gross_output[1]),
+      output_saved_by_substitution = constrained_output - constrained_output_nosub,
+      substitution_used_total = sum(df$substitution_used, na.rm = TRUE),
+      binding_fuel = df$fuel_group[binding_idx],
+      stringsAsFactors = FALSE
+    )
+  })
+
+  impacts <- do.call(rbind, impact_rows)
+  impacts[order(-impacts$output_loss_pct, impacts$industry_name), , drop = FALSE]
 }

@@ -31,6 +31,13 @@ default_options <- function() {
       pressure_scale = 100,
       gdp_decline_target_pct = NULL
     ),
+    substitution_settings = list(
+      enabled = FALSE,
+      max_sub_share = 0,
+      sub_penalty = 0,
+      by_industry_fuel = NULL,
+      overrides_file = "substitution_overrides.csv"
+    ),
     periods = NULL,
     period_scale = 1,
     period_constraints = NULL,

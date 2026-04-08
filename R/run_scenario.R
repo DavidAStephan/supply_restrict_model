@@ -25,7 +25,40 @@
 #' @return A structured list containing baseline data, scenario inputs, fuel
 #'   supply changes, sectoral allocations, industry output impacts, household
 #'   impacts, macro impact indicators, and reporting objects.
-#' @export
+load_substitution_overrides_if_available <- function(data_path, options) {
+  settings <- options$substitution_settings
+  if (is.null(settings) || !isTRUE(settings$enabled)) {
+    return(options)
+  }
+  if (!is.null(settings$by_industry_fuel) && nrow(settings$by_industry_fuel) > 0) {
+    return(options)
+  }
+
+  file_name <- settings$overrides_file
+  if (is.null(file_name) || !nzchar(file_name)) {
+    return(options)
+  }
+  candidate <- file.path(data_path, file_name)
+  if (!file.exists(candidate)) {
+    return(options)
+  }
+
+  overrides <- utils::read.csv(candidate, stringsAsFactors = FALSE, check.names = FALSE)
+  required <- c("industry_code", "fuel_group", "max_sub_share", "sub_penalty")
+  if (!all(required %in% names(overrides))) {
+    warning(
+      "Ignoring substitution overrides file because required columns are missing: ",
+      paste(required, collapse = ", "),
+      call. = FALSE
+    )
+    return(options)
+  }
+
+  settings$by_industry_fuel <- overrides[, required, drop = FALSE]
+  options$substitution_settings <- settings
+  options
+}
+
 run_scenario <- function(
     data_path,
     year,
@@ -38,6 +71,7 @@ run_scenario <- function(
     priority_weights = NULL,
     options = list()) {
   options <- merge_options(default_options(), options)
+  options <- load_substitution_overrides_if_available(data_path, options)
 
   validate_scenario_inputs(
     crude_import_restriction = crude_import_restriction,
@@ -52,7 +86,8 @@ run_scenario <- function(
     period_constraints = options$period_constraints,
     period_scale = options$period_scale,
     refinery_ramp_rate = options$refinery_ramp_rate,
-    quarter = options$quarter
+    quarter = options$quarter,
+    substitution_settings = options$substitution_settings
   )
 
   data <- load_scenario_data(data_path = data_path, year = year, options = options)

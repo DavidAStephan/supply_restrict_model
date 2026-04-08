@@ -12,7 +12,8 @@ validate_scenario_inputs <- function(
     period_constraints = NULL,
     period_scale = 1,
     refinery_ramp_rate = 1,
-    quarter = NULL) {
+    quarter = NULL,
+    substitution_settings = NULL) {
   assert_in_range(crude_import_restriction, name = "crude_import_restriction")
   assert_in_range(gasoline_import_restriction, name = "gasoline_import_restriction")
   assert_in_range(diesel_import_restriction, name = "diesel_import_restriction")
@@ -52,6 +53,34 @@ validate_scenario_inputs <- function(
   }
   if (!is.null(quarter)) {
     assert_that(length(quarter) == 1, "options$quarter must be length 1 when supplied.")
+  }
+  if (!is.null(substitution_settings)) {
+    assert_that(is.list(substitution_settings), "options$substitution_settings must be a list.")
+    if (!is.null(substitution_settings$enabled)) {
+      assert_that(is.logical(substitution_settings$enabled) && length(substitution_settings$enabled) == 1,
+                  "options$substitution_settings$enabled must be TRUE/FALSE.")
+    }
+    if (!is.null(substitution_settings$max_sub_share)) {
+      ms <- as.numeric(substitution_settings$max_sub_share)
+      assert_that(length(ms) == 1 && is.finite(ms) && ms >= 0 && ms <= 1,
+                  "options$substitution_settings$max_sub_share must be in [0,1].")
+    }
+    if (!is.null(substitution_settings$sub_penalty)) {
+      sp <- as.numeric(substitution_settings$sub_penalty)
+      assert_that(length(sp) == 1 && is.finite(sp) && sp >= 0 && sp <= 1,
+                  "options$substitution_settings$sub_penalty must be in [0,1].")
+    }
+    if (!is.null(substitution_settings$by_industry_fuel)) {
+      bf <- substitution_settings$by_industry_fuel
+      assert_that(is.data.frame(bf), "options$substitution_settings$by_industry_fuel must be a data.frame.")
+      req <- c("industry_code", "fuel_group", "max_sub_share", "sub_penalty")
+      assert_that(all(req %in% names(bf)),
+                  "by_industry_fuel must contain columns: industry_code, fuel_group, max_sub_share, sub_penalty.")
+      assert_that(all(is.finite(as.numeric(bf$max_sub_share)) & as.numeric(bf$max_sub_share) >= 0 & as.numeric(bf$max_sub_share) <= 1),
+                  "by_industry_fuel$max_sub_share must be in [0,1].")
+      assert_that(all(is.finite(as.numeric(bf$sub_penalty)) & as.numeric(bf$sub_penalty) >= 0 & as.numeric(bf$sub_penalty) <= 1),
+                  "by_industry_fuel$sub_penalty must be in [0,1].")
+    }
   }
 }
 

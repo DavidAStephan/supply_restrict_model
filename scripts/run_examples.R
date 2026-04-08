@@ -71,3 +71,28 @@ multi <- run_scenario(
 
 print(head(multi$fuel_supply_path))
 print(head(multi$macro_path))
+
+sub_example <- run_scenario(
+  data_path = data_path,
+  year = 2023,
+  crude_import_restriction = 0.20,
+  gasoline_import_restriction = 0.20,
+  diesel_import_restriction = 0.20,
+  jet_import_restriction = 0.20,
+  options = list(
+    diagnostics = TRUE,
+    substitution_settings = list(
+      enabled = TRUE,
+      max_sub_share = 0.15,
+      sub_penalty = 0.20,
+      overrides_file = "substitution_overrides.csv"
+    )
+  )
+)
+
+print(sub_example$industry_output_impacts[, c(
+  "industry_name",
+  "output_loss_pct",
+  "output_saved_by_substitution",
+  "substitution_used_total"
+)])

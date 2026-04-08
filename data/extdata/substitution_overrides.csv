@@ -1,0 +1,5 @@
+industry_code,fuel_group,max_sub_share,sub_penalty
+AIR_TRANSPORT,jet,0.05,0.30
+ROAD_TRANSPORT,diesel,0.20,0.15
+MANUFACTURING,diesel,0.15,0.20
+OTHER_SERVICES,gasoline,0.10,0.25
