@@ -1,0 +1,10 @@
+year,item,value
+2023,crude_imports,150
+2023,refinery_crude_input,180
+2023,yield_gasoline,0.25
+2023,yield_diesel,0.35
+2023,yield_jet,0.20
+2023,yield_other_refined,0.20
+2023,gasoline_imports,20
+2023,diesel_imports,60
+2023,jet_imports,49

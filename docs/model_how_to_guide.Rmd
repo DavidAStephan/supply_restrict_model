@@ -1,0 +1,410 @@
+---
+title: "Australian Fuel Import Restriction Model: Standalone How-To Guide"
+author: "Model Team"
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    toc: true
+    number_sections: true
+  html_document:
+    toc: true
+    number_sections: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+# 1. Purpose
+
+This guide explains how to run the Australian supply-constrained petroleum import restriction model in **standalone mode** (no R package installation).
+
+The model is designed to:
+
+- apply import restrictions to crude and refined fuels
+- represent crude -> refinery -> refined fuel flows
+- allocate scarce fuel across industry/final users
+- report industry, household, and macro proxy impacts
+- run multi-period scenarios with period-specific constraints
+
+# 2. Repository Layout
+
+Expected top-level folders:
+
+- `R/`: model helper functions
+- `data/extdata/`: input tables (CSV or Excel)
+- `scripts/`: runnable entry scripts
+- `docs/`: documentation (this file)
+
+# 3. Requirements
+
+Core model uses base R.
+
+Optional dependencies:
+
+- `readxl` for Excel input files (`.xlsx`/`.xls`)
+- `ggplot2` for chart plotting (`plot_schedule()` and report plotting)
+- `rmarkdown` + LaTeX if you want PDF rendering of this guide
+
+# 4. Quick Start (Single-Period)
+
+## 4.1 Load all model functions
+
+```{r source-model, eval=FALSE}
+root_dir <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
+
+source_files <- c(
+  "R/utils.R",
+  "R/config.R",
+  "R/data_loading.R",
+  "R/crosswalks.R",
+  "R/benchmark_builder.R",
+  "R/refinery_block.R",
+  "R/scenario_engine.R",
+  "R/solver.R",
+  "R/reporting.R",
+  "R/macro_reporting.R",
+  "R/multi_period.R",
+  "R/calibration.R",
+  "R/policy_schedule.R",
+  "R/run_scenario.R"
+)
+
+for (f in source_files) {
+  source(file.path(root_dir, f))
+}
+```
+
+## 4.2 Baseline run (no shock)
+
+```{r baseline-run, eval=FALSE}
+res_base <- run_scenario(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  options = list(diagnostics = TRUE)
+)
+```
+
+## 4.3 Review core outputs
+
+```{r baseline-outputs, eval=FALSE}
+res_base$fuel_supply_changes
+res_base$sectoral_fuel_allocation
+res_base$industry_output_impacts
+res_base$household_impacts
+res_base$macro_impacts
+```
+
+# 5. Input Data Specification
+
+Minimum required files in `data_path`:
+
+- `products.csv`
+- `industries.csv`
+- `supply.csv`
+- `use_intermediate.csv`
+- `use_final.csv`
+- `industry_output.csv`
+- `petroleum_calibration.csv`
+- `product_mapping.csv`
+- `industry_mapping.csv`
+
+## 5.1 Required columns
+
+### `products`
+- `year`
+- `product_code`
+- `product_name`
+- optional: `quarter`
+
+### `industries`
+- `year`
+- `industry_code`
+- `industry_name`
+- optional: `quarter`
+
+### `supply`
+- `year`
+- `product_code`
+- `domestic_output`
+- `imports`
+- optional: `quarter`
+
+### `use_intermediate`
+- `year`
+- `product_code`
+- `industry_code`
+- `value`
+- optional: `quarter`
+
+### `use_final`
+- `year`
+- `product_code`
+- `use_category`
+- `value`
+- optional: `quarter`
+
+### `industry_output`
+- `year`
+- `industry_code`
+- `gross_output`
+- optional: `quarter`
+
+### `petroleum_calibration`
+- `year`
+- `item`
+- `value`
+- optional: `quarter`
+
+Expected calibration items include:
+
+- `crude_imports`
+- `refinery_crude_input`
+- `yield_gasoline`
+- `yield_diesel`
+- `yield_jet`
+- `yield_other_refined`
+
+### `product_mapping`
+- `product_code`
+- `fuel_group`
+- `role`
+
+### `industry_mapping`
+- `industry_code`
+- `allocation_group`
+- optional: `display_group`
+
+# 6. Running Shock Scenarios
+
+## 6.1 Uniform 20% import fall
+
+```{r uniform-shock, eval=FALSE}
+res_uniform <- run_scenario(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  crude_import_restriction = 0.20,
+  gasoline_import_restriction = 0.20,
+  diesel_import_restriction = 0.20,
+  jet_import_restriction = 0.20,
+  options = list(diagnostics = TRUE)
+)
+```
+
+## 6.2 Fuel-specific restraint overlays
+
+Use `options$fuel_sector_restraint` with columns:
+
+- `fuel_group`
+- `target`
+- `factor`
+
+```{r fuel-restraint, eval=FALSE}
+fuel_restraint <- data.frame(
+  fuel_group = c("diesel", "diesel", "gasoline"),
+  target = c("industry", "households", "households"),
+  factor = c(1.0, 0.8, 0.8),
+  stringsAsFactors = FALSE
+)
+
+res_restraint <- run_scenario(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  crude_import_restriction = 0.20,
+  diesel_import_restriction = 0.20,
+  options = list(
+    fuel_sector_restraint = fuel_restraint
+  )
+)
+```
+
+# 7. Calibration Workflow
+
+## 7.1 Single period calibration
+
+```{r single-calibration, eval=FALSE}
+cal <- run_calibration(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  calibrated_path = file.path(getwd(), "data", "extdata", "calibrated")
+)
+```
+
+Generated files:
+
+- `calibrated_import_shares.csv`
+- `calibrated_refinery_yields.csv`
+- `calibrated_fuel_coefficients.csv`
+- `calibration_metadata.csv`
+
+## 7.2 Quarterly batch calibration
+
+```{r quarterly-calibration, eval=FALSE}
+qcal <- run_calibration_quarterly(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  quarters = c("q1", "q2", "q3", "q4"),
+  calibrated_path = file.path(getwd(), "data", "extdata", "calibrated")
+)
+```
+
+## 7.3 Use calibrated artifacts in scenarios
+
+```{r use-calibrated, eval=FALSE}
+res_calibrated <- run_scenario(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  options = list(
+    use_calibrated = TRUE,
+    calibrated_path = file.path(getwd(), "data", "extdata", "calibrated")
+  )
+)
+
+res_calibrated$calibrated_parameters$used
+```
+
+# 8. Multi-Period Scenarios with Differential Constraints
+
+## 8.1 Build period schedule
+
+Example: crude 20% all periods, jet 20% in q1 only, diesel 20% in q2-q9.
+
+```{r make-schedule, eval=FALSE}
+periods <- paste0("q", 1:9)
+
+period_constraints <- make_period_constraints(
+  periods = periods,
+  default_crude = 0.20,
+  windows = data.frame(
+    fuel_group = c("jet", "diesel"),
+    from_period = c("q1", "q2"),
+    to_period = c("q1", "q9"),
+    value = c(0.20, 0.20),
+    stringsAsFactors = FALSE
+  )
+)
+```
+
+## 8.2 Validate and plot the schedule
+
+```{r validate-and-plot-schedule, eval=FALSE}
+validate_schedule(period_constraints)
+plot_schedule(period_constraints)
+```
+
+## 8.3 Run the multi-period scenario
+
+```{r run-multi-period, eval=FALSE}
+res_multi <- run_scenario(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  options = list(
+    periods = periods,
+    period_scale = 0.25,          # quarter scaling
+    period_constraints = period_constraints,
+    refinery_ramp_rate = 0.5,     # optional ramp constraint
+    diagnostics = TRUE
+  )
+)
+```
+
+## 8.4 Review paths
+
+```{r review-paths, eval=FALSE}
+res_multi$fuel_supply_path
+res_multi$industry_output_path
+res_multi$household_path
+res_multi$macro_path
+```
+
+# 9. GDP Decline Target
+
+You can specify a GDP-proxy decline target in `options$macro_settings$gdp_decline_target_pct`.
+
+Accepted input styles:
+
+- fraction: `0.05` (5%)
+- percent value: `5` (also interpreted as 5%)
+
+```{r gdp-target, eval=FALSE}
+res_target <- run_scenario(
+  data_path = file.path(getwd(), "data", "extdata"),
+  year = 2023,
+  diesel_import_restriction = 0.30,
+  options = list(
+    macro_settings = list(
+      gdp_decline_target_pct = 0.05
+    )
+  )
+)
+
+subset(res_target$macro_impacts, grepl("^gdp_decline_|^gdp_proxy_loss_pct$", metric))
+```
+
+Target-related metrics:
+
+- `gdp_decline_target_pct`
+- `gdp_decline_gap_pct`
+- `gdp_decline_target_met` (`1` met, `0` breached)
+
+# 10. Standard Scripts
+
+## 10.1 Baseline standalone run
+
+```bash
+Rscript scripts/run_standalone.R
+```
+
+## 10.2 Example scenarios
+
+```bash
+Rscript scripts/run_examples.R
+```
+
+## 10.3 Validation checks
+
+```bash
+Rscript scripts/validate_standalone.R
+```
+
+# 11. Troubleshooting
+
+## 11.1 "Missing mapping" errors
+
+Check:
+
+- every `products$product_code` exists in `product_mapping$product_code`
+- every `industries$industry_code` exists in `industry_mapping$industry_code`
+
+## 11.2 "Supply-use balance check failed"
+
+Your base data is inconsistent for at least one product:
+
+- `domestic_output + imports != intermediate + final`
+
+Fix source tables first, then rerun.
+
+## 11.3 Quarterly run returns no rows
+
+If `options$quarter` is set, the tables with a `quarter` column must include that value.
+
+## 11.4 PDF knitting fails
+
+If PDF rendering fails due to missing LaTeX, render HTML instead:
+
+```r
+rmarkdown::render("docs/model_how_to_guide.Rmd", output_format = "html_document")
+```
+
+# 12. Recommended Workflow in Restricted Environments
+
+1. Keep all model logic in `R/` and call via `source()`.
+2. Keep input data under `data/extdata/`.
+3. Use scripts in `scripts/` for repeatable execution.
+4. Commit calibrated artifacts only when you want stable baseline references.
+5. Use schedule validation and plotting before long multi-period runs.
+

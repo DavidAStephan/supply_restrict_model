@@ -1,0 +1,11 @@
+year,product_code,product_name
+2023,CRUDE,Crude petroleum
+2023,GASOLINE,Gasoline
+2023,DIESEL,Diesel
+2023,JET,Jet fuel
+2023,OTHER_REFINED,Other refined petroleum
+2023,AGRI_GOODS,Agriculture goods
+2023,MINING_GOODS,Mining goods
+2023,MANUF_GOODS,Manufactured goods
+2023,ELECTRICITY,Electricity
+2023,SERVICES,Services

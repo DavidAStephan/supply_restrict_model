@@ -1,0 +1,5 @@
+"year","quarter","fuel_group","yield"
+2023,"annual","gasoline",0.25
+2023,"annual","diesel",0.35
+2023,"annual","jet",0.2
+2023,"annual","other_refined",0.2

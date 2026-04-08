@@ -1,0 +1,12 @@
+"year","quarter","industry_code","fuel_group","fuel_coefficient"
+2023,"annual","AGRICULTURE","diesel",0.1
+2023,"annual","AIR_TRANSPORT","jet",0.34375
+2023,"annual","MANUFACTURING","other_refined",0.0307692307692308
+2023,"annual","MANUFACTURING","diesel",0.0538461538461538
+2023,"annual","MINING","diesel",0.09
+2023,"annual","MINING","other_refined",0.015
+2023,"annual","OTHER_SERVICES","diesel",0.0246153846153846
+2023,"annual","OTHER_SERVICES","gasoline",0.0153846153846154
+2023,"annual","OTHER_SERVICES","other_refined",0.0153846153846154
+2023,"annual","ROAD_TRANSPORT","diesel",0.166666666666667
+2023,"annual","ROAD_TRANSPORT","gasoline",0.0555555555555556

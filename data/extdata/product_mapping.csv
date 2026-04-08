@@ -1,0 +1,11 @@
+product_code,fuel_group,role
+CRUDE,crude,crude_input
+GASOLINE,gasoline,fuel
+DIESEL,diesel,fuel
+JET,jet,fuel
+OTHER_REFINED,other_refined,refined_other
+AGRI_GOODS,non_fuel,other
+MINING_GOODS,non_fuel,other
+MANUF_GOODS,non_fuel,other
+ELECTRICITY,non_fuel,other
+SERVICES,non_fuel,other
